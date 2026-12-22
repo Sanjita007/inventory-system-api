@@ -13,7 +13,7 @@ namespace inventory_system_api.Infrastructure.Repository.Inventory
             _dbConnection = dbConnection;
         }
 
-        public async Task<int> AddEdit(Depot entity)
+        public async Task<int> AddEdit(Depot entity, CancellationToken cancellationToken)
         {
             int res = 0;
             //using (_dbConnection as SqlConnection)
@@ -50,39 +50,41 @@ namespace inventory_system_api.Infrastructure.Repository.Inventory
             return res;
         }
 
-        public async Task<int> Delete(int id)
+        public async Task<int> Delete(int id, CancellationToken cancellationToken)
         {
 
             using (_dbConnection as SqlConnection)
             {
-                SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-                cmd.CommandText = "[Inv].[spDepotDelete]";
+                SqlCommand cmd = (SqlCommand)_dbConnection.CreateCommand();
+                cmd.CommandText = "[spDepotDelete]";
                 cmd.Parameters.AddWithValue("@id", id);
                 cmd.CommandType = CommandType.StoredProcedure;
                 _dbConnection.Open();
-                return await cmd.ExecuteNonQueryAsync();
+                return await cmd.ExecuteNonQueryAsync(cancellationToken);
 
             }
         }
 
-        public async Task<List<Depot>> Get()
+        public async Task<List<Depot>> Get(CancellationToken cancellationToken)
         {
 
             List<Depot> listEntity = [];
             using (_dbConnection as SqlConnection)
             {
-                SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-                cmd.CommandText = "select top 10 * from Inv.tblDepot where CompanyID = 1";
+                SqlCommand cmd = (SqlCommand)_dbConnection.CreateCommand();
+                cmd.CommandText = "select top 10 * from DEPOT where CompanyID = 1";
                 cmd.CommandType = CommandType.Text;
                 _dbConnection.Open();
-                IDataReader rdr = await cmd.ExecuteReaderAsync();
+                IDataReader rdr = await cmd.ExecuteReaderAsync(cancellationToken);
 
                 while (rdr.Read())
                 {
-                    Depot entity = new Depot();
-                    entity.ID = Convert.ToInt32(rdr["DepotID"]);
-                    entity.Name = rdr["DepotName"].ToString();
-                   
+                    Depot entity = new()
+                    {
+                        ID = Convert.ToInt32(rdr["DepotID"]),
+                        Name = rdr["DepotName"].ToString() ?? ""
+                    };
+
                     listEntity.Add(entity);
                 }
                 _dbConnection.Close();
@@ -90,25 +92,26 @@ namespace inventory_system_api.Infrastructure.Repository.Inventory
             return listEntity;
         }
 
-        public async Task<Depot> Get(int id)
+        public async Task<Depot> Get(int id, CancellationToken cancellationToken)
         {
 
-            Depot entity = null;
+            Depot entity = new() { Name = "" };
             using (_dbConnection as SqlConnection)
             {
-                SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-                cmd.CommandText = "select * from Inv.tblDepot where DepotID = @Id and CompanyID =1";
+                SqlCommand cmd = (SqlCommand)_dbConnection.CreateCommand();
+                cmd.CommandText = "select * from DEPOT where DepotID = @Id and CompanyID =1";
                 cmd.Parameters.AddWithValue("@id", id);
 
                 cmd.CommandType = CommandType.Text;
                 _dbConnection.Open();
-                IDataReader rdr = await cmd.ExecuteReaderAsync();
+                IDataReader rdr = await cmd.ExecuteReaderAsync(cancellationToken);
 
                 while (rdr.Read())
                 {
-                    entity.ID = Convert.ToInt32(rdr["DepotID"]);
-                    entity.Name = rdr["DepotName"].ToString();
-
+                    entity = new() {
+                        ID = Convert.ToInt32(rdr["DepotID"]),
+                        Name = rdr["DepotName"].ToString() ?? "",
+                    };
                 }
                 _dbConnection.Close();
             }

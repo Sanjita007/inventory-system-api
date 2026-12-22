@@ -3,7 +3,6 @@ using inventory_system_api.Application.IRepository.Invenetory;
 using inventory_system_api.Application.IService;
 using inventory_system_api.Application.Models;
 using inventory_system_api.Application.Models.Inventory;
-using inventory_system_api.Models;
 using inventory_system_api.Models.Inventory;
 
 namespace inventory_system_api.Infrastructure.Service
@@ -21,83 +20,78 @@ namespace inventory_system_api.Infrastructure.Service
             _prodGroupRepo = prodGroupRepo;
         }
 
-        public async Task<int> AddEdit(Product entity)
+        public async Task<int> AddEdit(Product entity, int userId, CancellationToken cancellationToken)
         {
-            return await _productRepo.AddEdit(entity);
+            return await _productRepo.AddEdit(entity, userId, cancellationToken);
         }
 
-        public async Task<int> Delete(int id)
+        public async Task<int> Delete(int id, int userId, CancellationToken cancellationToken)
         {
-            return await _productRepo.Delete(id);
+            return await _productRepo.Delete(id, userId, cancellationToken);
         }
 
-        public async Task<List<Product>> Get()
+        public async Task<List<Product>> Get(CancellationToken cancellationToken)
         {
-            return await _productRepo.Get();
+            return await _productRepo.Get(cancellationToken);
         }
 
-        public async Task<Product> Get(int id)
+        public async Task<Product?> Get(int id, CancellationToken cancellationToken)
         {
-            return await _productRepo.Get(id);
+            return await _productRepo.Get(id, cancellationToken);
         }
 
-        public async Task<List<ProductDetails>> GetProductsWithUnits()
+        public async Task<List<ProductDetails>> GetProductsWithUnits(CancellationToken cancellationToken)
         {
-            List<Product> products = await _productRepo.Get();
+            List<Product> products = await _productRepo.Get(cancellationToken);
             //List<ProductDetails> productDetails = [];
 
             List<int> units = products.Select(r => r.UnitID).Distinct().ToList();
 
-            List<UnitDetails> details = await _unitRepo.GetMultipleRelatedUnit(String.Join(",", units));
+            List<UnitDetails> details = await _unitRepo.GetMultipleRelatedUnit(string.Join(",", units), cancellationToken);
 
 
             var unitDetailsLookup = details
                 .GroupBy(d => d.DefaultUnitID)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
-            List<ProductDetails> productDetails = products
+            List<ProductDetails> productDetails = [.. products
                 .Select(product =>
                 {
 
                     // Find units by UnitID. If the key doesn't exist, GetValueOrDefault provides null.
                     List<UnitDetails> relatedUnits;
-                    unitDetailsLookup.TryGetValue(product.UnitID, out relatedUnits);
+                    unitDetailsLookup.TryGetValue(product.UnitID, out relatedUnits!);
 
                     // Create the final object, assigning the found units or an empty list.
                     return new ProductDetails(product)
                     {
-                        UnitDetails = relatedUnits ?? new List<UnitDetails>()
+                        // satisfy required members from the source Product
+                        EngName = product.EngName,
+                        Code = product.Code,
+
+                        UnitDetails = relatedUnits ?? []
                     };
-                })
-                .ToList();
-            //foreach (Product product in products) {
-
-            //    List<UnitDetails> u = [.. details.Where(r => r.DefaultUnitID == product.UnitID)];
-            //    productDetails.Add(new ProductDetails(product)
-            //    {
-            //        UnitDetails = u
-            //    });
-            //}
-
+                })];
+           
             return productDetails;
         }
 
-        public async Task<Product> Search(string code)
+        public async Task<List<Product>> Search(string code, CancellationToken cancellationToken)
         {
-            return await _productRepo.Search(code);
+            return await _productRepo.Search(code, cancellationToken);
         }
 
-        public async Task<List<Tree>> GetProductTrees()
+        public async Task<List<Tree>> GetProductTrees(CancellationToken cancellationToken)
         {
-            List<Product> products = await Get();
-            List<ProductGroup> productGroups = await _prodGroupRepo.Get();
+            List<Product> products = await Get(cancellationToken);
+            List<ProductGroup> productGroups = await _prodGroupRepo.Get(cancellationToken);
 
             List<Tree> tree = TreeMethod(productGroups, products, 0, 0);
 
             return tree;
         }
 
-        public List<Tree> TreeMethod(List<ProductGroup> groups, List<Product> products, int level, int id)
+        private List<Tree> TreeMethod(List<ProductGroup> groups, List<Product> products, int level, int id)
         {
             List<Tree> children = new List<Tree>();
 

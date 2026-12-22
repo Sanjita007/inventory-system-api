@@ -17,56 +17,55 @@ namespace inventory_system_api.Infrastructure.Service
             _salesInvoiceRepo = salesInvoiceRepo;
         }
 
-        public Task<int> AddEdit(PurchaseInvoiceMaster entity)
+        public Task<int> AddEdit(PurchaseInvoiceMaster entity, int userId, CancellationToken cancellationToken)
         {
-            return _salesInvoiceRepo.AddEdit(entity);
+            return _salesInvoiceRepo.AddEdit(entity, userId, cancellationToken);
         }
 
-        public Task<int> Delete(int id)
+        public Task<int> Delete(int id, int userId, CancellationToken cancellationToken)
         {
-            return _salesInvoiceRepo.Delete(id);
+            return _salesInvoiceRepo.Delete(id, userId, cancellationToken);
         }
 
-        public Task<List<PurchaseInvoiceMaster>> Get()
+        public Task<List<PurchaseInvoiceMaster>> Get(CancellationToken cancellationToken)
         {
-            return _salesInvoiceRepo.Get();
+            return _salesInvoiceRepo.Get(cancellationToken);
         }
 
-        public async Task<PurchaseInvoiceMaster> Get(int id)
+        public async Task<PurchaseInvoiceMaster?> Get(int id, CancellationToken cancellationToken)
         {
-            PurchaseInvoiceMaster entity = await _salesInvoiceRepo.Get(id);
+            PurchaseInvoiceMaster? entity = await _salesInvoiceRepo.Get(id, cancellationToken);
 
 
-            List<int> units = entity.Details.Select(r => r.DefaultUnitID).Distinct().ToList();
+            List<int> units = entity!.Details.Select(r => r.DefaultUnitID).Distinct().ToList();
 
-            List<UnitDetails> details = await _unitRepo.GetMultipleRelatedUnit(string.Join(",", units));
+            List<UnitDetails> details = await _unitRepo.GetMultipleRelatedUnit(string.Join(",", units), cancellationToken);
 
 
             var unitDetailsLookup = details
                 .GroupBy(d => d.DefaultUnitID)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
-            List<InvoiceDetail> productDetails = entity.Details
+            List<InvoiceDetail> productDetails = [.. entity.Details
                 .Select(product =>
                 {
 
                     // Find units by UnitID. If the key doesn't exist, GetValueOrDefault provides null.
-                    unitDetailsLookup.TryGetValue(product.DefaultUnitID, out List<UnitDetails> relatedUnits);
+                    unitDetailsLookup.TryGetValue(product.DefaultUnitID, out var relatedUnits);
 
                     // Create the final object, assigning the found units or an empty list.
-                    product.UnitDetails = relatedUnits;
+                    product.UnitDetails = relatedUnits!;
                     return product;
-                })
-                .ToList();
+                })];
 
 
             entity.Details = productDetails;
             return entity;
         }
 
-        public Task<Navigate> Navigate(int pageNo, int rowPerPage)
+        public Task<Navigate> Navigate(int pageNo, int rowPerPage, CancellationToken cancellationToken)
         {
-            return _salesInvoiceRepo.Navigate(pageNo, rowPerPage);
+            return _salesInvoiceRepo.Navigate(pageNo, rowPerPage, cancellationToken);
         }
     }
 }

@@ -1,4 +1,5 @@
-﻿using inventory_system_api.Application.IRepository.Invenetory;
+﻿using Dapper;
+using inventory_system_api.Application.IRepository.Invenetory;
 using inventory_system_api.Application.Models;
 using inventory_system_api.Application.Models.Inventory;
 using Microsoft.Data.SqlClient;
@@ -14,117 +15,75 @@ namespace inventory_system_api.Infrastructure.Repository.Inventory
             _dbConnection = dbConnection;
         }
 
-        public async Task<int> AddEdit(ProductGroup entity)
+        public async Task<int> AddEdit(ProductGroup entity, int userId, CancellationToken cancellationToken)
         {
-            int res = 0;
             using (_dbConnection as SqlConnection)
             {
-                SqlParameter result = new SqlParameter("@return", dbType: SqlDbType.VarChar, 200);
-                result.Direction = ParameterDirection.Output;
-
-                SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-                cmd.CommandText = "[Inv].[SP_PRODUCT_GROUP_ADD_EDIT]";
-                cmd.Parameters.AddWithValue("@id", entity.ID);
-                cmd.Parameters.AddWithValue("@EngName", entity.EngName);
-                cmd.Parameters.AddWithValue("@NepName", entity.NepName);
-                cmd.Parameters.AddWithValue("@ParentGroupID", entity.ParentGroupID);
-                cmd.Parameters.AddWithValue("@Remarks", entity.Remarks);
-                cmd.Parameters.AddWithValue("@User", "root");
-                cmd.Parameters.Add(result);
-
-                cmd.CommandType = CommandType.StoredProcedure;
-                _dbConnection.Open();
-                res = await cmd.ExecuteNonQueryAsync();
-
-            }
-
-            return res;
-        }
-
-        public async Task<int> Delete(int id)
-        {
-
-            using (_dbConnection as SqlConnection)
-            {
-                SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-                cmd.CommandText = "[Inv].[spProductGroupDelete]";
-                cmd.Parameters.AddWithValue("@id", id);
-                cmd.CommandType = CommandType.StoredProcedure;
-                _dbConnection.Open();
-                return await cmd.ExecuteNonQueryAsync();
-
-            }
-        }
-
-        public async Task<List<ProductGroup>> Get()
-        {
-
-            List<ProductGroup> listEntity = [];
-            using (_dbConnection as SqlConnection)
-            {
-                SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-                cmd.CommandText = $"select g.GroupID, g.Parent_GrpID ParentGroupID, g.EngName EngName, g.NepName, pg.EngName ParentGroupName, g.Level,g.Remarks " +
-                    $"from INv.tblProductGroup g left join Inv.tblProductGroup pg on pg.GroupID = g.Parent_GrpID  where g.CompanyID =1";
-                cmd.CommandType = CommandType.Text;
-                _dbConnection.Open();
-                IDataReader rdr = await cmd.ExecuteReaderAsync();
-
-                while (rdr.Read())
+                var parameters = new DynamicParameters(new
                 {
-                    ProductGroup entity = new ProductGroup();
-                    entity.ID = Convert.ToInt32(rdr["GroupID"]);
-                    entity.ParentGroupID = rdr["ParentGroupID"] == DBNull.Value ? 0 : Convert.ToInt32(rdr["ParentGroupID"]);
-                    entity.EngName = rdr["EngName"].ToString();
-                    entity.NepName = rdr["NepName"].ToString();
-                    entity.Level =  rdr["Level"] == DBNull.Value ? 0: Convert.ToInt32(rdr["Level"]);
-                    entity.ParentGroupName = rdr["ParentGroupName"].ToString();
-                    entity.Remarks = rdr["Remarks"].ToString();
+                    entity.ID,
+                    entity.EngName,
+                    entity.NepName,
+                    entity.ParentGroupID,
+                    entity.Remarks,
+                    userId
+                });
 
-                    listEntity.Add(entity);
-                }
-                _dbConnection.Close();
+                parameters.Add("return", dbType: DbType.Int32, direction: ParameterDirection.Output);
+
+                await _dbConnection.ExecuteAsync(new CommandDefinition("[SP_PRODUCT_GROUP_ADD_EDIT]", parameters,
+                    commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken));
+
+                return parameters.Get<int>("return");
             }
-            return listEntity;
+
         }
 
-        public async Task<ProductGroup> Get(int id)
+        public async Task<int> Delete(int id, int userId, CancellationToken cancellationToken)
         {
-
-            ProductGroup entity = null;
             using (_dbConnection as SqlConnection)
             {
-                SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-                cmd.CommandText = $"select g.GroupID, g.Parent_GrpID ParentGroupID, g.EngName EngName, g.NepName, pg.EngName ParentGroupName, g.Level, g.Remarks " +
-                    $"from INv.tblProductGroup g left join Inv.tblProductGroup pg on pg.GroupID = g.Parent_GrpID  where g.GroupID = @id and g.CompanyID =1";
-                cmd.Parameters.AddWithValue("@id", id);
+                string commandText = "SP_PRODUCT_GROUP_DELETE";
 
-                cmd.CommandType = CommandType.Text;
                 _dbConnection.Open();
-                IDataReader rdr = await cmd.ExecuteReaderAsync();
+                return await _dbConnection.ExecuteAsync(new CommandDefinition(commandText, new { id },
+                    commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken));
 
-                while (rdr.Read())
-                {
-                    entity = new ProductGroup
-                    {
-                        ID = Convert.ToInt32(rdr["GroupID"]),
-                        ParentGroupID = rdr["ParentGroupID"] == DBNull.Value ? 0 : Convert.ToInt32(rdr["ParentGroupID"]),
-                        EngName = rdr["EngName"].ToString(),
-                        NepName = rdr["NepName"].ToString(),
-                        Level = rdr["Level"] == DBNull.Value ? 0 : Convert.ToInt32(rdr["Level"]),
-                        ParentGroupName = rdr["ParentGroupName"].ToString(),
-                        Remarks = rdr["Remarks"].ToString()
-
-                    };
-
-                }
-                _dbConnection.Close();
             }
-            return entity;
         }
 
-        public async Task<List<Tree>> GetProductTrees()
+        public async Task<List<ProductGroup>> Get(CancellationToken cancellationToken)
         {
-            List<ProductGroup> list = await Get();
+            using (_dbConnection as SqlConnection)
+            {
+                string commandText = "SP_GET_PRODUCT_GROUP";
+                _dbConnection.Open();
+
+                return await _dbConnection.QueryAsync<ProductGroup>(commandText,
+                    commandType: CommandType.StoredProcedure).ContinueWith(t => t.Result.ToList(), cancellationToken);
+
+            }
+
+          }
+
+        public async Task<ProductGroup?> Get(int id, CancellationToken cancellationToken)
+        {
+
+            using (_dbConnection as SqlConnection)
+            {
+                string commandText = "SP_GET_PRODUCT_GROUP";
+                _dbConnection.Open();
+
+                return await _dbConnection.QueryFirstOrDefaultAsync<ProductGroup>(new CommandDefinition(commandText, new { id },
+                    commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken));
+
+            }
+            
+        }
+
+        public async Task<List<Tree>> GetProductTrees(CancellationToken cancellationToken)
+        {
+            List<ProductGroup> list = await Get(cancellationToken);
             List<Tree> tree = TreeMethod(list, 0, 0);
 
             return tree;
@@ -138,7 +97,7 @@ namespace inventory_system_api.Infrastructure.Repository.Inventory
             if(id == 0 && level == 0)
             {
                 // there is just 1 root and others are its children, so select only 1
-                ProductGroup gs = group.Where(r => r.Level == 0).FirstOrDefault();
+                ProductGroup? gs = group.FirstOrDefault(r => r.Level == 0);
                 
                 children.Add(new Tree() { Id = gs.ID, Level = 0, Name = gs.EngName, ParentID = 0 });
 

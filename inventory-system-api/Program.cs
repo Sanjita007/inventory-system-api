@@ -1,10 +1,13 @@
-﻿using inventory_system_api;
-using inventory_system_api.Middleware;
-using FluentValidation;
+﻿using FluentValidation;
 using FluentValidation.AspNetCore;
+using inventory_system_api;
+using inventory_system_api.Application.Validator;
+using inventory_system_api.Middleware;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.AspNetCore.Mvc.Versioning;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
@@ -13,7 +16,6 @@ using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using System.Data;
 using System.Text;
-using inventory_system_api.Application.Validator;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,8 +36,8 @@ builder.Services.AddControllers()
             var errorResponse = new inventory_system_api.Application.Models.ErrorResponse
             {
                 StatusCode = StatusCodes.Status400BadRequest,
-                Message = "Validation failed.",
-                Errors = errors,
+                Message = "Validation failed: " + string.Join(", ", errors.Values.SelectMany(x => x!)),
+                Errors = errors!,
                 TraceId = context.HttpContext.TraceIdentifier
             };
 
@@ -56,7 +58,9 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(
                 "http://localhost:3000",   // React CRA
                 "http://localhost:5174",    // Vite dev server
-                "http://localhost:5173"    // Vite dev server
+                "http://localhost:5173",  // Vite dev server
+                "https://inventory-app-san.netlify.app",
+                "*"
             )
             .AllowAnyHeader()
             .AllowAnyMethod()
@@ -66,6 +70,7 @@ builder.Services.AddCors(options =>
 
 // add repositories
 builder.Services.AddRepositories();
+builder.Services.AddHttpContextAccessor();
 
 #region API versioning
 builder.Services.AddApiVersioning(options =>
@@ -86,6 +91,21 @@ builder.Services.AddVersionedApiExplorer(options =>
     options.SubstituteApiVersionInUrl = true;
 });
 #endregion
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("GlobalMethodPolicy", policy =>
+        policy.Requirements.Add(new MethodRoleRequirement()));
+});
+
+builder.Services.AddSingleton<IAuthorizationHandler, CustomMethodRoleHandler>();
+
+// Apply it globally to all controllers
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add(new AuthorizeFilter("GlobalMethodPolicy"));
+});
+
 
 #region Swagger
 builder.Services.AddSwaggerGen(options =>
@@ -134,7 +154,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]))
+                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]??"")),
+            RoleClaimType = "Roles"
         };
     });
 #endregion
@@ -142,7 +163,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddProblemDetails();
 
 builder.Services.AddSingleton<IConfiguration>(builder.Configuration);
-builder.Services.AddSingleton<IDbConnection>(sp =>
+builder.Services.AddTransient<IDbConnection>(sp =>
 {
     var connectionString = sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnectionString");
     return new SqlConnection(connectionString);
@@ -223,3 +244,4 @@ public class ConfigureSwaggerOptions : IConfigureOptions<SwaggerGenOptions>
         }
     }
 }
+public partial class Program { }

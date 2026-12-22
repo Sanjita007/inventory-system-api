@@ -1,5 +1,7 @@
-﻿using inventory_system_api.Application.IRepository;
+﻿using Dapper;
+using inventory_system_api.Application.IRepository;
 using inventory_system_api.Application.Models.Inventory;
+using inventory_system_api.Application.Models.System;
 using Microsoft.Data.SqlClient;
 using System.Data;
 using System.Data.Common;
@@ -15,191 +17,117 @@ namespace inventory_system_api.Infrastructure.Repository
             _dbConnection = dbConnection;
         }
 
-        public async Task<int> AddEdit(Unit entity)
+        public async Task<int> AddEdit(Unit entity, int userId, CancellationToken cancellationToken)
         {
-            //int res = 0;
-
-            //using SqlConnection conn = new SqlConnection(_connectionString);
-            //using SqlCommand cmd = conn.CreateCommand();
-            //cmd.CommandText = "[Inv].[spProductAddEdit]";
-            //cmd.CommandType = CommandType.StoredProcedure;
-
-            //cmd.Parameters.AddWithValue("@id", entity.ID);
-            //cmd.Parameters.AddWithValue("@EngName", entity.EngName);
-            //cmd.Parameters.AddWithValue("@NepName", entity.NepName);
-            //cmd.Parameters.AddWithValue("@GroupID", entity.GroupID);
-            //cmd.Parameters.AddWithValue("@Code", entity.Code);
-            //cmd.Parameters.AddWithValue("@Color", entity.BackColor);
-            //cmd.Parameters.AddWithValue("@DepotID", entity.DepotID);
-            //cmd.Parameters.AddWithValue("@UnitID", entity.UnitID);
-            //cmd.Parameters.AddWithValue("@IsVatApplicable", entity.IsVatApplicable);
-            //cmd.Parameters.AddWithValue("@IsActive", entity.IsActive);
-            //cmd.Parameters.AddWithValue("@CompanyID", entity.CompanyID);
-            //cmd.Parameters.AddWithValue("@Size", entity.Size);
-            //cmd.Parameters.AddWithValue("@OpenPurchaseQty", entity.PurchaseQuantity);
-            //cmd.Parameters.AddWithValue("@PurchaseRate", entity.PurchaseRate);
-            //cmd.Parameters.AddWithValue("@TaxID", entity.TaxID);
-            //cmd.Parameters.AddWithValue("@UserID", "root");
-
-            //await conn.OpenAsync();
-            //res = await cmd.ExecuteNonQueryAsync();
-
-            //return res;
-
-            return -1;
-        }
-
-        public async Task<decimal?> ConvertUnit(int defaultUnitID, int currentUnitID, decimal valueToConvert)
-        {
-            using (_dbConnection as SqlConnection)
-            {
-                using SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-
-                cmd.CommandText = "SELECT [System].[fnConvertCompoundUnit](@defUnitID, @currUnitID, @actualValue, 1)";
-                cmd.CommandType = CommandType.Text;
-
-                cmd.Parameters.AddWithValue("@defUnitID", defaultUnitID);
-                cmd.Parameters.AddWithValue("@currUnitID", currentUnitID);
-                cmd.Parameters.AddWithValue("@actualValue", valueToConvert);
-
-                _dbConnection.Open();
-                var value = await cmd.ExecuteScalarAsync();
-            return value == DBNull.Value ? null : Convert.ToDecimal(value);
-            }
-        }
-
-        public async Task<int> Delete(int id)
-        {
-            using (_dbConnection as SqlConnection)
-            {
-                using SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-
-                cmd.CommandText = "[Inv].[spUnitDelete]";
-                cmd.CommandType = CommandType.StoredProcedure;
-                cmd.Parameters.AddWithValue("@id", id);
-
-                _dbConnection.Open();
-                return await cmd.ExecuteNonQueryAsync();
-            }
-        }
-
-        public async Task<List<Unit>> Get()
-        {
-            List<Unit> listEntity = new List<Unit>();
 
             using (_dbConnection as SqlConnection)
             {
-                using SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-
-                cmd.CommandText = "SELECT * FROM System.tblUnitMaintenance WHERE CompanyID = 1";
-                cmd.CommandType = CommandType.Text;
-
-                _dbConnection.Open();
-
-                using IDataReader rdr = await cmd.ExecuteReaderAsync();
-                while (rdr.Read())
+                var parameters = new DynamicParameters(new
                 {
-                    listEntity.Add(new Unit
-                    {
-                        ID = Convert.ToInt32(rdr["UnitMaintenanceID"]),
-                        Name = rdr["UnitName"].ToString(),
-                        Symbol = rdr["Symbol"].ToString(),
-                        Remarks = rdr["Remarks"].ToString(),
-                    });
-                }
+                    entity.ID,
+                    entity.Name,
+                    entity.Remarks,
+                    entity.Symbol,
+                    userId
+                });
+
+                parameters.Add("return", dbType: DbType.Int32, direction: ParameterDirection.Output);
+
+                await _dbConnection.ExecuteAsync(new CommandDefinition("[SP_UNIT_ADD_EDIT]", parameters,
+                    commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken));
+
+                return parameters.Get<int>("return");
             }
-            return listEntity;
         }
 
-        public async Task<Unit> Get(int id)
+        public async Task<decimal?> ConvertUnit(int defaultUnitID, int currentUnitID, decimal valueToConvert, CancellationToken cancellationToken)
         {
-            Unit entity= null;
+            using (_dbConnection as SqlConnection)
+            {
+                using SqlCommand cmd = (SqlCommand)_dbConnection.CreateCommand();
+
+                string commandText = "SELECT dbo.[FN_CONVERT_COMPOUND_UNIT](@defUnitID, @currUnitID, @actualValue, 1)";
+
+                var parameters = new DynamicParameters(
+                new
+                {
+                    defUnitID = defaultUnitID,
+                    currUnitID = currentUnitID,
+                    actualValue = valueToConvert
+                });
+
+
+                _dbConnection.Open();
+                return await _dbConnection.ExecuteScalarAsync<decimal>(new CommandDefinition(commandText, parameters, 
+                    commandType: CommandType.Text, cancellationToken: cancellationToken));
+            }
+        }
+
+        public async Task<int> Delete(int id, int userId, CancellationToken cancellationToken)
+        {
+            using (_dbConnection as SqlConnection)
+            {
+                string commandText = "[SP_UNIT_DELETE]";
+
+                _dbConnection.Open();
+                return await _dbConnection.ExecuteAsync(new CommandDefinition(commandText, new { id },
+                    commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken));
+
+            }
+        }
+
+        public async Task<List<Unit>> Get(CancellationToken cancellationToken)
+        {
+            using (_dbConnection as SqlConnection)
+            {
+                string commandText = "SP_GET_UNIT";
+                _dbConnection.Open();
+
+                return await _dbConnection.QueryAsync<Unit>(commandText,
+                    commandType: CommandType.StoredProcedure).ContinueWith(t => t.Result.ToList(), cancellationToken);
+
+            }
+        }
+
+        public async Task<Unit?> Get(int id, CancellationToken cancellationToken)
+        {
 
             using (_dbConnection as SqlConnection)
             {
-                using SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-
-                cmd.CommandText = "SELECT * FROM System.tblUnitMaintenance WHERE UnitMaintenanceID = @id and CompanyID = 1";
-                cmd.CommandType = CommandType.Text;
-                cmd.Parameters.AddWithValue("@id", id);
-
+                string commandText = "SP_GET_UNIT";
                 _dbConnection.Open();
 
-                using IDataReader rdr = await cmd.ExecuteReaderAsync();
-                while (rdr.Read())
-                {
-                    entity = new Unit
-                    {
-                        ID = Convert.ToInt32(rdr["UnitMaintenanceID"]),
-                        Name = rdr["UnitName"].ToString(),
-                        Symbol = rdr["Symbol"].ToString(),
-                        Remarks = rdr["Remarks"].ToString(),
-                    };
-                }
+                return await _dbConnection.QueryFirstOrDefaultAsync<Unit>(new CommandDefinition(commandText, new { id },
+                    commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken));
+
             }
-            return entity;
         }
 
-        public async Task<List<UnitDetails>> GetRelatedUnit(int BaseUnitID)
+        public async Task<List<UnitDetails>> GetRelatedUnit(int BaseUnitID, CancellationToken cancellationToken)
         {
-            List<UnitDetails> entity = new List<UnitDetails>();
-
             using (_dbConnection as SqlConnection)
             {
-                using SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-
-                cmd.CommandText = "System.spGetUnitConversionRates";
-                cmd.CommandType = CommandType.StoredProcedure;
-                cmd.Parameters.AddWithValue("@BaseUnitID", BaseUnitID);
-
+                string commandText = "SP_GET_UNIT_CONVERSION_RATES";
                 _dbConnection.Open();
 
-                using IDataReader rdr = await cmd.ExecuteReaderAsync();
-                while (rdr.Read())
-                {
-                    entity.Add(new UnitDetails
-                    {
-                        ID = Convert.ToInt32(rdr["UnitID"]),
-                        Name = rdr["UnitName"].ToString(),
-                        DefaultUnitID =  rdr["DefaultUnitID"] == DBNull.Value ? 0 : Convert.ToInt32(rdr["DefaultUnitID"]),
-                        ConversionRate = rdr["ConversionRate"] == DBNull.Value
-                            ? 0
-                            : Convert.ToDecimal(rdr["ConversionRate"])
-                    });
-                }
+                return await _dbConnection.QueryAsync<UnitDetails>(commandText, new { BaseUnitID },
+                    commandType: CommandType.StoredProcedure).ContinueWith(t => t.Result.ToList(), cancellationToken);
+
             }
-            return entity;
         }
 
-        public async Task<List<UnitDetails>> GetMultipleRelatedUnit(string baseUnits)
+        public async Task<List<UnitDetails>> GetMultipleRelatedUnit(string baseUnits, CancellationToken cancellationToken)
         {
-            List<UnitDetails> entity = new List<UnitDetails>();
-
             using (_dbConnection as SqlConnection)
             {
-                using SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-
-                cmd.CommandText = "System.spGetMultipleUnitConversionRates";
-                cmd.CommandType = CommandType.StoredProcedure;
-                cmd.Parameters.AddWithValue("@unitsCSV", baseUnits);
-
+                string commandText = "SP_GET_MULTIPLE_UNIT_CONVERSION_RATES";
                 _dbConnection.Open();
 
-                using IDataReader rdr = await cmd.ExecuteReaderAsync();
-                while (rdr.Read())
-                {
-                    entity.Add(new UnitDetails
-                    {
-                        ID = Convert.ToInt32(rdr["UnitID"]),
-                        DefaultUnitID = Convert.ToInt32(rdr["DefaultUnitID"]),
-                        Name = rdr["UnitName"].ToString(),
-                        ConversionRate = rdr["ConversionRate"] == DBNull.Value
-                            ? 0
-                            : Convert.ToDecimal(rdr["ConversionRate"])
-                    });
-                }
+                return await _dbConnection.QueryAsync<UnitDetails>(commandText, new { UNITSCSV = baseUnits },
+                    commandType: CommandType.StoredProcedure).ContinueWith(t => t.Result.ToList(), cancellationToken);
+
             }
-            return entity;
+           
         }
     }
 

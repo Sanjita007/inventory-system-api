@@ -15,30 +15,38 @@ namespace accswift_api.Controllers
             _repo = repo;
         }
 
-        [HttpPost]
-        public async Task<IActionResult> Get(CompoundUnit entity)
+        [HttpPut]
+        public async Task<IActionResult> Put(CompoundUnit entity, CancellationToken cancellationToken)
         {
-            int res = await _repo.AddEdit(entity);
+            var res = await _repo.AddEdit(entity, UserId, cancellationToken);
             return OkResponse();
         }
 
-        [HttpGet]
-        public async Task<IActionResult> Get()
+        [HttpPost]
+        public async Task<IActionResult> Post(CompoundUnit entity, CancellationToken cancellationToken)
         {
-            var list = await _repo.Get();
+            int res = await _repo.AddEdit(entity, UserId, cancellationToken);
+            return OkResponse(new { ID = res });
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Get(CancellationToken cancellationToken)
+        {
+            var list = await _repo.Get(cancellationToken);
             return OkResponse(list);
         }
+
         [HttpGet("{id:int}")]
-        public async Task<IActionResult> Get(int id)
+        public async Task<IActionResult> Get(int id, CancellationToken cancellationToken)
         {
-            var entity = await _repo.Get(id);
-            return OkResponse(entity);
+            var entity = await _repo.Get(id, cancellationToken);
+            return OkResponse(entity!);
         }
 
         [HttpDelete("{id:int}")]
-        public async Task<IActionResult> Delete(int id)
+        public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
         {
-            var res = await _repo.Delete(id);
+            var res = await _repo.Delete(id, UserId, cancellationToken);
             return OkResponse();
         }
 

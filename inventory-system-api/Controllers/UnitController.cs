@@ -2,7 +2,6 @@
 using inventory_system_api.Application.Models.Inventory;
 using inventory_system_api.Controllers;
 using Microsoft.AspNetCore.Mvc;
-using System.Data;
 
 namespace accswift_api.Controllers
 {
@@ -16,43 +15,50 @@ namespace accswift_api.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> Get(Unit entity)
+        public async Task<IActionResult> Post(Unit entity, CancellationToken cancellationToken)
         {
-            int res = await _repo.AddEdit(entity);
+            int res = await _repo.AddEdit(entity, UserId, cancellationToken);
+            return OkResponse(new { ID = res });
+        }
+
+        [HttpPut]
+        public async Task<IActionResult> Put(Unit entity, CancellationToken cancellationToken)
+        {
+            int res = await _repo.AddEdit(entity, UserId, cancellationToken);
             return OkResponse();
         }
 
         [HttpGet]
-        public async Task<IActionResult> Get()
+        public async Task<IActionResult> Get(CancellationToken cancellationToken)
         {
-            var list = await _repo.Get();
+            var list = await _repo.Get(cancellationToken);
             return OkResponse(list);
         }
         [HttpGet("{id:int}")]
-        public async Task<IActionResult> Get(int id)
+        public async Task<IActionResult> Get(int id, CancellationToken cancellationToken)
         {
-            var entity = await _repo.Get(id);
-            return OkResponse(entity);
+            var entity = await _repo.Get(id, cancellationToken);   
+            return OkResponse(entity!);
         }
 
         [HttpDelete("{id:int}")]
-        public async Task<IActionResult> Delete(int id)
+        public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
         {
-            var res = await _repo.Delete(id);
+            var res = await _repo.Delete(id, UserId, cancellationToken);
             return OkResponse();
         }
 
         [HttpGet("Convert")]
-        public async Task<IActionResult> Convert(int defaultUnitID, int currentUnitID, decimal valueToConvert)
+        public async Task<IActionResult> Convert(int defaultUnitID, int currentUnitID, decimal valueToConvert, CancellationToken cancellationToken)
         {
-            var res = await _repo.ConvertUnit(defaultUnitID, currentUnitID, valueToConvert);
-            return OkResponse(res);
+            var res = await _repo.ConvertUnit(defaultUnitID, currentUnitID, valueToConvert, cancellationToken);
+            return OkResponse(res!);
         }
 
         [HttpGet("Related")]
-        public async Task<IActionResult> Related(int baseUnitID)
+        public async Task<IActionResult> Related(int baseUnitID, CancellationToken cancellationToken)
         {
-            var res = await _repo.GetRelatedUnit(baseUnitID);
+            var res = await _repo.GetRelatedUnit(baseUnitID, cancellationToken);
             return OkResponse(res);
         }
 

@@ -1,16 +1,20 @@
 ﻿using inventory_system_api.Models;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 
 namespace inventory_system_api.Controllers
 {
     [ApiController]
     [ApiVersion("1.0")]
     [Route("api/v{version:apiVersion}/[controller]")]
-    [Authorize]
+    //[Authorize]/-+8
     public class BaseController : ControllerBase
     {
-        private IActionResult CustomResponse(int statusode, string message, object result)
+        
+        protected int UserId => int.Parse(User.FindFirstValue(JwtRegisteredClaimNames.NameId) ?? "0");
+
+        private IActionResult CustomResponse(int statusode, string message, object? result)
         {
             var response = new Response { StatusCode = statusode, Message = message, Data = result };
 

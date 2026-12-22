@@ -1,218 +1,140 @@
-﻿using Microsoft.Data.SqlClient;
-using System.Data;
-using inventory_system_api.Shared;
-using inventory_system_api.Application.Models.Inventory;
+﻿using Azure;
+using Dapper;
 using inventory_system_api.Application.IRepository.Invenetory;
+using inventory_system_api.Application.Models.Inventory;
 using inventory_system_api.Application.Models.System;
+using inventory_system_api.Shared;
+using Microsoft.Data.SqlClient;
+using System.Data;
+using static Dapper.SqlMapper;
 
 namespace inventory_system_api.Infrastructure.Repository.Inventory
 {
-    public class SalesInvoiceRepository : BaseRepository<SalesInvoiceMaster>, ISalesInvoiceRepository
+    public class SalesInvoiceRepository : ISalesInvoiceRepository
     {
         IDbConnection _dbConnection;
 
-        public SalesInvoiceRepository(IDbConnection dbConnection): base(dbConnection) { 
+        public SalesInvoiceRepository(IDbConnection dbConnection)
+        {
             _dbConnection = dbConnection;
         }
 
-        public async Task<int> AddEdit(SalesInvoiceMaster entity)
+        public async Task<int> AddEdit(SalesInvoiceMaster entity, int userId, CancellationToken cancellationToken)
         {
-            int res = 0;
             using (_dbConnection as SqlConnection)
             {
-                SqlParameter result = new SqlParameter("@return", dbType: SqlDbType.VarChar, 200);
-                result.Direction = ParameterDirection.Output;
+                var parameters = new DynamicParameters(new
+                {
+                    entity.ID,
+                    entity.VoucherNo,
+                    entity.Date,
+                    entity.Remarks,
+                    entity.NetAmount,
+                    entity.SpecialDiscount,
+                    entity.TotalAmount,
+                    entity.GrossAmount,
+                    entity.TotalQty,
+                    entity.TotalTCAmount,
+                    entity.TenderAmount,
+                    entity.ChangeAmount,
+                    entity.AdjustmentAmount,
+                    entity.EntityName,
+                    Details = entity.Details.ToXml("SALESINVOICEDETAILS"),
+                    entity.Status,
+                    userId
+                });
 
-                SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-                cmd.CommandText = "[Inv].[SP_SALES_INVOICE_ADD_EDIT]";
-                cmd.Parameters.AddWithValue("@id", entity.ID);
-                cmd.Parameters.AddWithValue("@VOUCHERNO", entity.VoucherNo);
-                cmd.Parameters.AddWithValue("@SALESINVOICEDATE", entity.Date);
-                cmd.Parameters.AddWithValue("@REMARKS", entity.Remarks);
-                cmd.Parameters.AddWithValue("@NETAMOUNT", entity.NetAmount);
-                cmd.Parameters.AddWithValue("@SPECIALDISCOUNT", entity.SpecialDiscount);
-                cmd.Parameters.AddWithValue("@TOTALAMOUNT", entity.TotalAmount);
-                cmd.Parameters.AddWithValue("@GROSSAMOUNT", entity.GrossAmount);
-                cmd.Parameters.AddWithValue("@TOTALQTY", entity.TotalQty);
-                cmd.Parameters.AddWithValue("@TOTALTCAMOUNT", entity.TotalTCAmount);
-                cmd.Parameters.AddWithValue("@TENDERAMT", entity.TenderAmount);
-                cmd.Parameters.AddWithValue("@CHANGEAMT", entity.ChangeAmount);
-                cmd.Parameters.AddWithValue("@ADJUSTMENTAMT", entity.AdjustmentAmount);
-                cmd.Parameters.AddWithValue("@SALESDETAILS", entity.Details.ToXml("SALESINVOICEDETAILS"));
-                cmd.Parameters.AddWithValue("@STATUS", entity.Status.ToString());
-                cmd.Parameters.AddWithValue("@AUDITLOGCSV", entity.ToJson());
-                cmd.Parameters.AddWithValue("@USER", "root");
-                cmd.Parameters.Add(result);
+                parameters.Add("return", dbType: DbType.Int32, direction: ParameterDirection.Output);
 
-                cmd.CommandType = CommandType.StoredProcedure;
+                await _dbConnection.ExecuteAsync(new CommandDefinition("SP_SALES_INVOICE_ADD_EDIT", parameters,
+                    commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken));
+
+                return parameters.Get<int>("return");
+            }
+        }
+
+
+        public async Task<int> Delete(int id, int userId, CancellationToken cancellationToken)
+        {
+            using (_dbConnection as SqlConnection)
+            {
+                string commandText = "SP_SALES_INVOICE_DELETE";
+
                 _dbConnection.Open();
-                res = await cmd.ExecuteNonQueryAsync();
+                return await _dbConnection.ExecuteAsync(new CommandDefinition(commandText, new { id },
+                    commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken));
 
             }
-
-            return res;
         }
 
-
-        public async Task<int> Delete(int id)
+        public async Task<List<SalesInvoiceMaster>> Get(CancellationToken cancellationToken)
         {
-            throw new NotImplementedException();
-        }
-
-        public async Task<List<SalesInvoiceMaster>> Get()
-        {
-            return await ExecuteQueryAsync("select * from Inv.tblSalesInvoiceMaster where CompanyID =1", MapEntity, null);
-
-        }
-
-        public override SalesInvoiceMaster MapEntity(IDataReader rdr)
-        {
-            SalesInvoiceMaster entity = new SalesInvoiceMaster
+            using (_dbConnection as SqlConnection)
             {
-                ID = Convert.ToInt32(rdr["SalesInvoiceID"]),
-                VoucherNo = rdr["Voucher_No"].ToString(),
-                Date = Convert.ToDateTime(rdr["SalesInvoice_Date"]),
-                TotalQty = rdr["TotalQty"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["TotalQty"]),
-                GrossAmount = rdr["Gross_Amount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["Gross_Amount"]),
-                SpecialDiscount = rdr["SpecialDiscount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["SpecialDiscount"]),
-                NetAmount = rdr["Net_Amount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["Net_Amount"]),
-                //TotalAmount = rdr["Total_Amount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["Total_Amount"]),
-                TotalTCAmount = rdr["TotalTCAmount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["TotalTCAmount"]),
-                TenderAmount = rdr["TenderAmt"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["TenderAmt"]),
-                ChangeAmount = rdr["ChangeAmt"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["ChangeAmt"]),
-                AdjustmentAmount = rdr["AdjustmentAmt"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["AdjustmentAmt"]),
-                CreatedBy = Convert.ToInt32(rdr["Created_By"]),
-                SalesDueDate = Convert.ToDateTime(rdr["SalesInvoice_Date"]),
-                CreatedDate = Convert.ToDateTime(rdr["Created_Date"])
-            };
+                string commandText = "SP_GET_SALES_INVOICE";
+                _dbConnection.Open();
 
-            return entity;
+                return await _dbConnection.QueryAsync<SalesInvoiceMaster>(commandText,
+                    commandType: CommandType.StoredProcedure).ContinueWith(t => t.Result.ToList(), cancellationToken);
+            }
         }
-
-        public SalesInvoiceMaster MapEntityDetails(IDataReader rdr)
+        public async Task<Navigate> Navigate(int pageNo, int rowPerPage, CancellationToken cancellationToken)
         {
-            SalesInvoiceMaster entity = new SalesInvoiceMaster
-            {
-                ID = Convert.ToInt32(rdr["SalesInvoiceID"]),
-                VoucherNo = rdr["Voucher_No"].ToString(),
-                Date = Convert.ToDateTime(rdr["SalesInvoice_Date"]),
-                TotalQty = rdr["TotalQty"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["TotalQty"]),
-                GrossAmount = rdr["Gross_Amount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["Gross_Amount"]),
-                SpecialDiscount = rdr["SpecialDiscount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["SpecialDiscount"]),
-                NetAmount = rdr["Net_Amount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["Net_Amount"]),
-                //TotalAmount = rdr["Total_Amount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["Total_Amount"]),
-                TotalTCAmount = rdr["TotalTCAmount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["TotalTCAmount"]),
-                TenderAmount = rdr["TenderAmt"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["TenderAmt"]),
-                ChangeAmount = rdr["ChangeAmt"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["ChangeAmt"]),
-                AdjustmentAmount = rdr["AdjustmentAmt"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["AdjustmentAmt"]),
-                CreatedBy = Convert.ToInt32(rdr["Created_By"]),
-                SalesDueDate = Convert.ToDateTime(rdr["SalesInvoice_Date"]),
-                CreatedDate = Convert.ToDateTime(rdr["Created_Date"])
-            };
+            IEnumerable<SalesInvoiceMaster> listEntity;
+            int totalRecords;
 
-            //only get this one for the getByID because it would be heavy otherwise
-            while (rdr.NextResult())
-                {
-                    entity.Details = new List<InvoiceDetail>();
-                    while (rdr.Read())
-                    {
-                        entity.Details.Add(new InvoiceDetail()
+            using (var multi = await _dbConnection.QueryMultipleAsync(
+                    new CommandDefinition(
+                        "[dbo].[SP_NAVIGATE_SALES_INVOICE]",
+                        new DynamicParameters(new
                         {
-                            ID = Convert.ToInt32(rdr["SalesINvoice_DetailID"]),
-                            MasterID = Convert.ToInt32(rdr["SalesInvoiceID"]),
-                            ProductID = Convert.ToInt32(rdr["ProductID"]),
-                            ProductName = rdr["ProductName"].ToString(),
-                            QtyUnitID = Convert.ToInt32(rdr["QtyUnitID"]),
-                            DefaultUnitID = Convert.ToInt32(rdr["UnitMaintenanceID"]),
-                            DefaultUnitName = rdr["DefaultUnitName"].ToString(),
-                            DefaultUnitSymbol = rdr["DefaultUnitSymbol"].ToString(),
-                            TaxID = rdr["TaxID"] == DBNull.Value ? null : Convert.ToInt32(rdr["TaxID"]),
-                            ProductCode = rdr["Code"].ToString(),
-                            Quantity = Convert.ToInt32(rdr["Quantity"]),
-                            Price = Convert.ToDecimal(rdr["SalesRate"]),
-                            Amount = Convert.ToDecimal(rdr["Amount"]),
-                            DiscPercent = Convert.ToDecimal(rdr["DiscPercentage"]),
-                            Discount = Convert.ToDecimal(rdr["Discount"]),
-                            NetAmount = Convert.ToDecimal(rdr["Net_Amount"]),
-                            TaxAmount = Convert.ToDecimal(rdr["TaxAmount"]),
-                            VATAmount = Convert.ToDecimal(rdr["VATAmount"]),
-                            GeneralName = rdr["GeneralName"].ToString(),
-                            Remarks = rdr["Description"].ToString(),
-                        });
-                    }
-                }
+                            pageNo,
+                            rowPerPage,
+                        }),
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken
+        )))
+            {
+
+                // first read the list of records
+                listEntity = await multi.ReadAsync<SalesInvoiceMaster>();
+
+                // get the total number of records 
+                totalRecords = await multi.ReadSingleAsync<int>();
+            }
+
+            return new Navigate
+            {
+                Entity = listEntity,
+                PageCount = (int)Math.Ceiling((decimal)totalRecords / rowPerPage),
+                PageNo = pageNo,
+                RowPerPage = rowPerPage
+            };
+
+        }
+
+        public async Task<SalesInvoiceMaster?> Get(int id, CancellationToken cancellationToken)
+        {
+            using var multi = await _dbConnection.QueryMultipleAsync(
+                  new CommandDefinition(
+                      "[dbo].[SP_GET_SALES_INVOICE]",
+                      new DynamicParameters(new
+                      {
+                          id
+                      }),
+          commandType: CommandType.StoredProcedure,
+          cancellationToken: cancellationToken
+      ));
+            // first read the list of records
+            SalesInvoiceMaster? entity = await multi.ReadFirstOrDefaultAsync<SalesInvoiceMaster?>();
+
+            // get the details of the sales invoice
+
+            var details = await multi.ReadAsync<InvoiceDetail>();
+            entity!.Details = [.. details];
 
             return entity;
-        }
 
-        public async Task<Navigate> Navigate(int pageNo, int rowPerPage)
-        {
-            List<SalesInvoiceMaster> listEntity = [];
-            int TotalRecords = 0;
-            using (_dbConnection as SqlConnection)
-            {
-                SqlCommand cmd = _dbConnection.CreateCommand() as SqlCommand;
-
-                cmd.Parameters.AddWithValue("@pageNo", pageNo);
-                cmd.Parameters.AddWithValue("@rowsPerPage", rowPerPage);
-                cmd.CommandText = "select * from Inv.tblSalesInvoiceMaster where CompanyID =1 order by SalesInvoiceID offset (@pageNo -1)*@rowsPerPage ROWS FETCH NEXT @rowsPerPage ROWS ONLY;" +
-                    "select count('x') from INv.tblSalesInvoiceMaster";
-
-                cmd.CommandType = CommandType.Text;
-                _dbConnection.Open();
-                IDataReader rdr = await cmd.ExecuteReaderAsync();
-
-                while (rdr.Read())
-                {
-                    SalesInvoiceMaster entity = new SalesInvoiceMaster
-                    {
-                        ID = Convert.ToInt32(rdr["SalesInvoiceID"]),
-                        VoucherNo = rdr["Voucher_No"].ToString(),
-                        Date = Convert.ToDateTime(rdr["SalesInvoice_Date"]),
-                        TotalQty = rdr["TotalQty"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["TotalQty"]),
-                        GrossAmount = rdr["Gross_Amount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["Gross_Amount"]),
-                        SpecialDiscount = rdr["SpecialDiscount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["SpecialDiscount"]),
-                        NetAmount = rdr["Net_Amount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["Net_Amount"]),
-                        //TotalAmount = rdr["Total_Amount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["Total_Amount"]),
-                        TotalTCAmount = rdr["TotalTCAmount"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["TotalTCAmount"]),
-                        TenderAmount = rdr["TenderAmt"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["TenderAmt"]),
-                        ChangeAmount = rdr["ChangeAmt"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["ChangeAmt"]),
-                        AdjustmentAmount = rdr["AdjustmentAmt"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["AdjustmentAmt"]),
-                        CreatedBy = Convert.ToInt32(rdr["Created_By"]),
-                        SalesDueDate = Convert.ToDateTime(rdr["SalesInvoice_Date"]),
-                        CreatedDate = Convert.ToDateTime(rdr["Created_Date"])
-                    };
-
-                    listEntity.Add(entity);
-                }
-
-                if (rdr.NextResult())
-                {
-                    while (rdr.Read())
-                    {
-                        TotalRecords = Convert.ToInt32(rdr[0]);
-                    }
-                }
-
-                _dbConnection.Close();
-            }
-            return new Navigate { Entity = listEntity, PageCount = (int)Math.Ceiling((decimal)TotalRecords / rowPerPage), PageNo = pageNo, RowPerPage = rowPerPage };
-
-        }
-
-        public async Task<SalesInvoiceMaster> Get(int id)
-        {
-            
-                 string query = "select * from Inv.tblSalesInvoiceMaster where SalesInvoiceID = @Id and CompanyID =1;" +
-
-                    "select sd.*, p.EngName ProductName, p.UnitMaintenanceID, u.UnitName DefaultUnitName, u.Symbol DefaultUnitSymbol from Inv.tblSalesInvoiceDetails sd inner join Inv.tblProduct p on sd.ProductID = p.ProductID inner join System.tblUnitMaintenance u on sd.QtyUnitID = u.UnitMaintenanceID  where SalesInvoiceID = @id";
-            SqlParameter[] param = [
-                new SqlParameter("@id", id) ];
-
-               
-            List<SalesInvoiceMaster> list = await ExecuteQueryAsync(query, MapEntityDetails, param);
-
-            return list.FirstOrDefault();
         }
 
     }

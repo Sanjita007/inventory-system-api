@@ -11,11 +11,13 @@ namespace inventory_system_api.unitTests
     {
         private readonly Mock<IProductService> _mockRepo;
         private readonly ProductController _controller;
+        private CancellationToken cancellationToken = CancellationToken.None;
 
         public ProductControllerTests()
         {
             _mockRepo = new Mock<IProductService>();
             _controller = new ProductController(_mockRepo.Object);
+            _controller.SetMockUser(userId: 1);
         }
 
         [Fact]
@@ -30,17 +32,14 @@ namespace inventory_system_api.unitTests
                 NepName = "परीक्षण उत्पादन",
                 GroupID = 2,
                 Code = "P001",
-                DepotID = 1,
                 Remarks = "Sample product for unit test",
                 UnitID = 3,
                 UnitName = "Piece",
                 UnitSymbol = "pc",
                 SalesRate = 150.50m,
-                PurchaseQuantity = 10.0m,
+                OpeningQuantity = 10.0m,
                 PurchaseRate = 120.75m,
                 PurchaseDiscount = 5.0m,
-                TotalValue = 1207.50m,
-                Image = "image.png",
                 IsBuiltIn = false,
                 IsActive = true,
                 CreatedBy = "unittest",
@@ -51,8 +50,6 @@ namespace inventory_system_api.unitTests
                 IsVatApplicable = true,
                 IsInventoryApplicable = true,
                 DebtorsID = null,
-                RentDate = null,
-                Quantity = 100.0m,
                 IsDecimalApplicable = false,
                 ContactPerson = "John Doe",
                 Address1 = "123 Test St",
@@ -66,14 +63,13 @@ namespace inventory_system_api.unitTests
                 ParentProductID = null,
                 Size = "M",
                 TaxID = 5,
-                ConversionRate = 1.0m
             };
 
             // use mock to make a fake Product object for test
-            _mockRepo.Setup(repo => repo.Get(productId)).ReturnsAsync(fakeProduct);
+            _mockRepo.Setup(repo => repo.Get(productId, cancellationToken)).ReturnsAsync(fakeProduct);
 
             // Act
-            var result = await _controller.Get(productId);
+            var result = await _controller.Get(productId, cancellationToken);
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result);
@@ -97,17 +93,14 @@ namespace inventory_system_api.unitTests
                 NepName = "नयाँ उत्पादन",
                 GroupID = 2,
                 Code = "P002",
-                DepotID = 1,
                 Remarks = "New product for add/edit test",
                 UnitID = 3,
                 UnitName = "Piece",
                 UnitSymbol = "pc",
                 SalesRate = 200.00m,
-                PurchaseQuantity = 5.0m,
+                OpeningQuantity = 5.0m,
                 PurchaseRate = 180.00m,
                 PurchaseDiscount = 0.0m,
-                TotalValue = 900.00m,
-                Image = "newimage.png",
                 IsBuiltIn = false,
                 IsActive = true,
                 CreatedBy = "unittest",
@@ -118,8 +111,6 @@ namespace inventory_system_api.unitTests
                 IsVatApplicable = false,
                 IsInventoryApplicable = true,
                 DebtorsID = null,
-                RentDate = null,
-                Quantity = 50.0m,
                 IsDecimalApplicable = true,
                 ContactPerson = "Jane Doe",
                 Address1 = "456 Test Ave",
@@ -133,12 +124,11 @@ namespace inventory_system_api.unitTests
                 ParentProductID = null,
                 Size = "L",
                 TaxID = 3,
-                ConversionRate = 1.0m
             };
-            _mockRepo.Setup(repo => repo.AddEdit(It.IsAny<Product>())).ReturnsAsync(1);
+            _mockRepo.Setup(repo => repo.AddEdit(It.IsAny<Product>(), 1, cancellationToken)).ReturnsAsync(1);
 
             // Act
-            var result = await _controller.Post(newProduct);
+            var result = await _controller.Post(newProduct, cancellationToken);
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result);
@@ -147,8 +137,8 @@ namespace inventory_system_api.unitTests
             Assert.Equal(200, okResult.StatusCode); // this is the HTTP response
             Assert.Equal(200, returned.StatusCode); // this is our custom response code
             Assert.Equal("Success", returned.Message);
-            Assert.Null(returned.Data);
-            _mockRepo.Verify(repo => repo.AddEdit(It.IsAny<Product>()), Times.Once);
+            Assert.NotNull(returned.Data); // just checking if the data is null or not for now.. but later i have to check the id as well 
+            _mockRepo.Verify(repo => repo.AddEdit(It.IsAny<Product>(), 1, cancellationToken), Times.Once);
         }
 
         [Fact]
@@ -157,11 +147,11 @@ namespace inventory_system_api.unitTests
             // Arrange
             int productIdToDelete = 10;
 
-            _mockRepo.Setup(repo => repo.Delete(productIdToDelete))
+            _mockRepo.Setup(repo => repo.Delete(productIdToDelete, 1, cancellationToken))
                      .ReturnsAsync(1);
 
             // Act
-            var result = await _controller.Delete(productIdToDelete);
+            var result = await _controller.Delete(productIdToDelete, cancellationToken);
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result);
@@ -172,7 +162,7 @@ namespace inventory_system_api.unitTests
             Assert.Equal("Success", response.Message);
             Assert.Null(response.Data);
 
-            _mockRepo.Verify(repo => repo.Delete(productIdToDelete), Times.Once);
+            _mockRepo.Verify(repo => repo.Delete(productIdToDelete, 1, cancellationToken), Times.Once);
         }
     }
 }
