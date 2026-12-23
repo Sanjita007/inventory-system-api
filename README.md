@@ -12,7 +12,7 @@ A RESTful backend API for managing products, categories, suppliers, and stock le
 - **ORM:** Dapper with ADO.net
 - **Authentication & Authorization:** JWT Bearer Tokens (`Microsoft.AspNetCore.Authentication.JwtBearer`) & ASP.NET Core Identity
 - **API Documentation:** Swagger / OpenAPI
-- **Testing:** Unit Testing (`inventory-system-api.unitTests`)
+- **Testing:** Unit Testing (`inventory-system-api.unitTests`), Integration Testing (`inventory-system-api.integrationTests`)
 ---
 
 ## Features
@@ -31,6 +31,7 @@ inventory-system-api/
 ├── inventory-system-api/                 # Presentation / Web API Layer (Controllers, Middleware, Program.cs, Swagger)
 ├── inventory-system-api.Application/     # Application Layer (Use Cases, Services, DTOs, Interfaces, Validators)
 ├── inventory-system-api.Infrastructure/  # Infrastructure Layer (Services, Database, Repositories)
+├── inventory-system-api.integrationTests # Integration Tests (Service, Handler, and Business Logic Tests)
 ├── inventory-system-api.Shared/          # Shared Kernel (Common Constants, Utilities)
 ├── inventory-system-api.unitTests/       # Unit Tests (Service, Handler, and Business Logic Tests)
 └── .gitignore
